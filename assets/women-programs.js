@@ -130,6 +130,7 @@
   function injectDash() { var g = document.querySelector('#p-home .dash-grid'); if (!g || busy) return; if (g.querySelector('[data-wpcard]')) return; busy = true; var wrap = document.createElement('div'); wrap.innerHTML = dashCards(); while (wrap.lastChild) g.insertBefore(wrap.lastChild, g.firstChild); busy = false; }
 
   function goPane() {
+    active = true; ensure();
     document.querySelectorAll('nav [data-t]').forEach(function (b) { b.classList.toggle('on', b.dataset.t === 'wprog'); });
     document.querySelectorAll('section.pane').forEach(function (s) { s.classList.toggle('on', s.id === 'p-wprog'); });
     var h = document.getElementById('pgTitle'); if (h) h.textContent = 'جداول البرامج';
@@ -137,17 +138,36 @@
     window.scrollTo(0, 0);
   }
 
-  function install() {
+  /* الصفحة تعيد بناء القائمة والمحتوى بعد التحميل، فنتأكد من وجود عناصرنا كل ما تغيّرت الصفحة */
+  function ensure() {
     var nav = document.querySelector('nav'), home = document.getElementById('p-home');
     if (!nav || !home) return false;
     if (!document.getElementById('wp-css')) { var st = document.createElement('style'); st.id = 'wp-css'; st.textContent = css; document.head.appendChild(st); }
-    if (!nav.querySelector('[data-t="wprog"]')) { var grp = document.createElement('div'); grp.className = 'sgrp'; grp.textContent = 'البرامج'; var btn = document.createElement('button'); btn.dataset.t = 'wprog'; btn.innerHTML = ICON + 'جداول البرامج'; var anchor = nav.querySelector('[data-t="settings"]'); if (anchor) { nav.insertBefore(grp, anchor); nav.insertBefore(btn, anchor); } else { nav.appendChild(grp); nav.appendChild(btn); } }
-    if (!document.getElementById('p-wprog')) { var sec = document.createElement('section'); sec.id = 'p-wprog'; sec.className = 'pane'; home.parentNode.appendChild(sec); }
-    nav.addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'wprog') { e.stopImmediatePropagation(); e.preventDefault(); goPane(); } else { var me = document.getElementById('p-wprog'); if (me) me.classList.remove('on'); var mb = nav.querySelector('[data-t="wprog"]'); if (mb) mb.classList.remove('on'); } }, true);
-    new MutationObserver(function () { injectDash(); }).observe(home, { childList: true, subtree: true });
+    if (!nav.querySelector('[data-t="wprog"]')) {
+      var grp = document.createElement('div'); grp.className = 'sgrp'; grp.setAttribute('data-wpnav', '1'); grp.textContent = 'البرامج';
+      var btn = document.createElement('button'); btn.dataset.t = 'wprog'; btn.innerHTML = ICON + 'جداول البرامج';
+      var anchor = nav.querySelector('[data-t="settings"]');
+      if (anchor) { nav.insertBefore(grp, anchor); nav.insertBefore(btn, anchor); } else { nav.appendChild(grp); nav.appendChild(btn); }
+      if (active) btn.classList.add('on');
+    }
+    var sec = document.getElementById('p-wprog');
+    if (!sec || sec.parentNode !== home.parentNode) {
+      if (sec) sec.remove();
+      sec = document.createElement('section'); sec.id = 'p-wprog'; sec.className = 'pane' + (active ? ' on' : '');
+      home.parentNode.appendChild(sec);
+      if (active) renderPane();
+    }
     injectDash();
     return true;
   }
+  var active = false, queued = false;
+  function schedule() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; ensure(); }); }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('nav [data-t]'); if (!b) return;
+    if (b.dataset.t === 'wprog') { e.stopImmediatePropagation(); e.preventDefault(); goPane(); }
+    else { active = false; var me = document.getElementById('p-wprog'); if (me) me.classList.remove('on'); var mb = document.querySelector('nav [data-t="wprog"]'); if (mb) mb.classList.remove('on'); }
+  }, true);
 
   document.addEventListener('mouseover', function (e) { var el = e.target.closest && e.target.closest('[data-wp]'); if (!el) return; var p = find(el.getAttribute('data-wp')); if (p) showTip(p, e); });
   document.addEventListener('mousemove', function (e) { if (tip && tip.style.opacity === '1') { if (e.target.closest && e.target.closest('[data-wp]')) moveTip(e); else hideTip(); } });
@@ -156,6 +176,7 @@
   document.addEventListener('click', function (e) { var go = e.target.closest && e.target.closest('[data-wpgo]'); if (go) { e.preventDefault(); goPane(); return; } var f = e.target.closest && e.target.closest('#p-wprog [data-f]'); if (f) { var kv = f.dataset.f.split(':'); filter[kv[0]] = kv[1]; renderPane(); return; } var el = e.target.closest && e.target.closest('[data-wp]'); if (!el) return; var p = find(el.getAttribute('data-wp')); if (p) openModal(p); });
   document.addEventListener('keydown', function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var el = e.target.closest && e.target.closest('[data-wp]'); if (!el || el.tagName === 'BUTTON') return; e.preventDefault(); var p = find(el.getAttribute('data-wp')); if (p) openModal(p); });
 
-  if (!install()) { var tries = 0, iv = setInterval(function () { if (install() || ++tries > 60) clearInterval(iv); }, 500); }
+  function boot() { ensure(); new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true }); }
+  if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot);
   window.WomenPrograms = { data: PROGRAMS, open: goPane };
 })();
